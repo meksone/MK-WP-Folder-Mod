@@ -6,8 +6,8 @@ WordPress plugin — extends **WP Media Folder** with automatic post-to-folder s
 
 - **Post → folder sync**: on `save_post`, creates a `Year / Month / Post Title` folder hierarchy and assigns attached media automatically
 - **CPT support**: enabled post types get a root folder named after the CPT label; all attached media moved into it
-- **Folder rename**: when a post title changes, the linked WPMF folder is renamed to match
-- **Trash / restore**: trashed posts move their folder under `DeletedPosts`; restoring moves it back to the correct year/month
+- **Folder rename**: when a post title changes, the linked WPMF folder is renamed to match (only when the post name folder setting is on)
+- **Trash / restore**: trashed posts move their folder under `DeletedPosts`; restoring moves it back to the correct year/month (only when the post name folder setting is on)
 - **Folder Manager** (`Media › WPMF Gestione Cartelle`): live stats (protected, empty, deletable, duplicates, unassigned), one-click bulk operations
 - **Bulk actions**: _Elimina Meta WPMF_ on posts and media; _Scollega cartella WPMF_ on enabled CPT screens
 - **Unassigned collector**: moves all media without a folder into a `Non assegnati` root folder

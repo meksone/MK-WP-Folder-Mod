@@ -3,7 +3,7 @@
  * Plugin Name: MK WP Folder Mod
  * Plugin URI:  https://github.com/meksone/mk-wp-folder-mod
  * Description: WP Media Folder automation – post folder sync, logger & bulk cleaner.
- * Version:     0.4.10
+ * Version:     0.4.11
  * Author:      Manuel Serrenti (meksONE)
  * Author URI:  https://meksone.com
  * License:     GPL-2.0+
@@ -12,7 +12,7 @@
  */
 
 define( 'WPMF_TD',      'mk-wp-folder-mod' );
-define( 'WPMF_VERSION', '0.4.10' );
+define( 'WPMF_VERSION', '0.4.11' );
 define( 'WPMF_GITHUB',  'meksone/mk-wp-folder-mod' );
 define( 'WPMF_SLUG',    'mk-wp-folder-mod/mk-wp-folder-mod.php' );
 
@@ -701,6 +701,13 @@ function wpmf_bulk_delete_terms( array $term_ids ): int {
     $wpdb->query( "DELETE FROM {$wpdb->term_taxonomy}      WHERE term_taxonomy_id IN ({$tt_in})" );
     $wpdb->query( "DELETE FROM {$wpdb->terms}              WHERE term_id           IN ({$in})" );
 
+    // Toglie dai post il riferimento alle cartelle cancellate
+    $ids_str = "'" . implode( "','", array_map( 'intval', $term_ids ) ) . "'";
+    $where   = "meta_key = '_wpmf_automated_folder_id' AND meta_value IN ({$ids_str})";
+    $post_ids = $wpdb->get_col( "SELECT post_id FROM {$wpdb->postmeta} WHERE {$where}" );
+    $wpdb->query( "DELETE FROM {$wpdb->postmeta} WHERE {$where}" );
+    foreach ( $post_ids as $pid ) wp_cache_delete( (int) $pid, 'post_meta' );
+
     // Remove folder_color option entries for deleted terms.
     if ( function_exists( 'wpmfGetOption' ) && function_exists( 'wpmfSetOption' ) ) {
         $colors = wpmfGetOption( 'folder_color' );
@@ -948,7 +955,8 @@ add_action( 'save_post', function ( int $post_id, WP_Post $post, bool $_update )
             $saved_folder_id = $new_id;
         }
     } else {
-        if ( $is_post ) {
+        // Con "Post name folder" disattivato l'ID salvato e' la cartella del mese, condivisa: non va rinominata.
+        if ( $is_post && ! empty( wpmf_auto_get_settings()['post_name_folder'] ) ) {
             $folder = get_term( $saved_folder_id, 'wpmf-category' );
             if ( $folder && ! is_wp_error( $folder ) && $folder->name !== $folder_name ) {
                 wp_update_term( $saved_folder_id, 'wpmf-category', [ 'name' => $folder_name ] );
@@ -1010,6 +1018,7 @@ add_action( 'attachment_updated',  function ( int $att_id ) {
 add_action( 'wp_trash_post', function ( int $post_id ) {
     $post = get_post( $post_id );
     if ( ! $post || $post->post_type !== 'post' ) return;
+    if ( empty( wpmf_auto_get_settings()['post_name_folder'] ) ) return; // cartella del mese: resta dov'e'
     $folder_id = (int) get_post_meta( $post_id, '_wpmf_automated_folder_id', true );
     if ( ! $folder_id ) return;
     $trash_root = wpmf_get_or_create_folder( __( 'DeletedPosts', WPMF_TD ), 0, '#95a5a6' );
@@ -1020,6 +1029,7 @@ add_action( 'wp_trash_post', function ( int $post_id ) {
 add_action( 'untrash_post', function ( int $post_id ) {
     $post = get_post( $post_id );
     if ( ! $post || $post->post_type !== 'post' ) return;
+    if ( empty( wpmf_auto_get_settings()['post_name_folder'] ) ) return;
     $folder_id = (int) get_post_meta( $post_id, '_wpmf_automated_folder_id', true );
     if ( ! $folder_id ) return;
     $year      = date( 'Y', strtotime( $post->post_date ) );
