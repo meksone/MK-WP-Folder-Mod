@@ -307,3 +307,24 @@ msgstr "Tenta di assegnare ai post (%d)"
 #: mk-wp-folder-mod.php
 msgid "✅ Processed orphaned media: <strong>%1$s</strong> linked to a post, <strong>%2$s</strong> assigned by upload date."
 msgstr "✅ Media orfani elaborati: <strong>%1$s</strong> collegati a un post, <strong>%2$s</strong> assegnati per data di caricamento."
+
+msgid "All unprotected folders, including those created by hand, will be deleted and rebuilt as Year / Month. Folders starting with ! are kept. Continue?"
+msgstr "Tutte le cartelle non protette, comprese quelle create a mano, verranno cancellate e ricostruite come Anno / Mese. Le cartelle che iniziano con ! restano. Continuare?"
+
+msgid "Rebuild Year/Month structure"
+msgstr "Ricostruisci la struttura Anno/Mese"
+
+msgid "Rebuild is available only when \"Post name folder\" is disabled."
+msgstr "La ricostruzione è disponibile solo con \"Post name folder\" disattivato."
+
+msgid "Last rebuild: %1$s (%2$s media)."
+msgstr "Ultima ricostruzione: %1$s (%2$s media)."
+
+msgid "⚠️ A rebuild is already running. Try again in a few minutes."
+msgstr "⚠️ Una ricostruzione è già in corso. Riprova tra qualche minuto."
+
+msgid "✅ Structure rebuilt: <strong>%1$s</strong> folders removed, <strong>%2$s</strong> media filed."
+msgstr "✅ Struttura ricostruita: <strong>%1$s</strong> cartelle rimosse, <strong>%2$s</strong> media assegnati."
+
+msgid "⏳ Rebuilding: <strong>%s</strong> media filed so far. Keep this page open."
+msgstr "⏳ Ricostruzione in corso: <strong>%s</strong> media assegnati finora. Lascia aperta questa pagina."

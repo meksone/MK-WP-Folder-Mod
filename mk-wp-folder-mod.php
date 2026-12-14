@@ -3,7 +3,7 @@
  * Plugin Name: MK WP Folder Mod
  * Plugin URI:  https://github.com/meksone/mk-wp-folder-mod
  * Description: WP Media Folder automation – post folder sync, logger & bulk cleaner.
- * Version:     0.4.11
+ * Version:     0.4.12
  * Author:      Manuel Serrenti (meksONE)
  * Author URI:  https://meksone.com
  * License:     GPL-2.0+
@@ -12,7 +12,7 @@
  */
 
 define( 'WPMF_TD',      'mk-wp-folder-mod' );
-define( 'WPMF_VERSION', '0.4.11' );
+define( 'WPMF_VERSION', '0.4.12' );
 define( 'WPMF_GITHUB',  'meksone/mk-wp-folder-mod' );
 define( 'WPMF_SLUG',    'mk-wp-folder-mod/mk-wp-folder-mod.php' );
 
@@ -268,6 +268,7 @@ function wpmf_render_settings_page(): void {
 // ─────────────────────────────────────────────
 function wpmf_render_folder_manager_page(): void {
     $message = '';
+    $continue_refresh = false;
 
     if ( isset( $_POST['wpmf_do_delete_empty'] ) &&
         check_admin_referer( 'wpmf_folder_manager_action', 'wpmf_folder_manager_nonce' ) ) {
@@ -321,6 +322,28 @@ function wpmf_render_folder_manager_page(): void {
         );
     }
 
+    if ( isset( $_POST['wpmf_do_refresh'] ) &&
+        check_admin_referer( 'wpmf_folder_manager_action', 'wpmf_folder_manager_nonce' ) ) {
+        $result = wpmf_refresh_structure();
+        if ( ! empty( $result['busy'] ) ) {
+            $message = __( '⚠️ A rebuild is already running. Try again in a few minutes.', WPMF_TD );
+        } elseif ( ! empty( $result['more'] ) ) {
+            $message = sprintf(
+                /* translators: %s: filed media so far */
+                __( '⏳ Rebuilding: <strong>%s</strong> media filed so far. Keep this page open.', WPMF_TD ),
+                number_format_i18n( $result['filed'] )
+            );
+            $continue_refresh = true;
+        } elseif ( $result ) {
+            $message = sprintf(
+                /* translators: 1: removed folders, 2: filed media */
+                __( '✅ Structure rebuilt: <strong>%1$s</strong> folders removed, <strong>%2$s</strong> media filed.', WPMF_TD ),
+                $result['deleted'],
+                $result['filed']
+            );
+        }
+    }
+
     if ( $message ) {
         echo '<div class="updated notice is-dismissible"><p>' . $message . '</p></div>';
     }
@@ -335,12 +358,7 @@ function wpmf_render_folder_manager_page(): void {
     $deletable_ids = [];
 
     if ( ! empty( $all_terms ) && ! is_wp_error( $all_terms ) ) {
-        foreach ( $all_terms as $tid => $tname ) {
-            if ( str_starts_with( $tname, '!' ) ) {
-                $protected_ids = array_merge( $protected_ids, wpmf_collect_protected_ids( (int) $tid, $taxonomy ) );
-            }
-        }
-        $protected_ids = array_unique( $protected_ids );
+        $protected_ids = wpmf_get_protected_ids();
 
         foreach ( $all_terms as $tid => $tname ) {
             if ( in_array( (int) $tid, $protected_ids, true ) ) continue;
@@ -367,6 +385,7 @@ function wpmf_render_folder_manager_page(): void {
 
     $unassigned_count = wpmf_count_unassigned_media();
     $orphaned_count   = wpmf_count_orphaned_media();
+    $post_folders     = ! empty( wpmf_auto_get_settings()['post_name_folder'] );
     ?>
     <div class="wrap">
         <h1>🗂️ <?php esc_html_e( 'WPMF Folder Manager', WPMF_TD ); ?></h1>
@@ -466,7 +485,31 @@ function wpmf_render_folder_manager_page(): void {
                     🗑️ <?php printf( esc_html__( 'Delete unprotected folders (%d)', WPMF_TD ), count( $deletable_ids ) ); ?>
                 </button>
             </form>
+            <form method="post">
+                <?php wp_nonce_field( 'wpmf_folder_manager_action', 'wpmf_folder_manager_nonce' ); ?>
+                <button type="submit" name="wpmf_do_refresh" value="1" class="button button-secondary"
+                    <?php echo $post_folders ? 'disabled' : ''; ?>
+                    onclick="return confirm('<?php echo esc_js( __( 'All unprotected folders, including those created by hand, will be deleted and rebuilt as Year / Month. Folders starting with ! are kept. Continue?', WPMF_TD ) ); ?>');">
+                    🔄 <?php esc_html_e( 'Rebuild Year/Month structure', WPMF_TD ); ?>
+                </button>
+            </form>
         </div>
+        <?php if ( $continue_refresh ) : ?>
+            <form method="post" id="wpmf-refresh-continue">
+                <?php wp_nonce_field( 'wpmf_folder_manager_action', 'wpmf_folder_manager_nonce' ); ?>
+                <input type="hidden" name="wpmf_do_refresh" value="1">
+            </form>
+            <script>setTimeout( function () { document.getElementById( 'wpmf-refresh-continue' ).submit(); }, 1000 );</script>
+        <?php endif; ?>
+        <?php if ( $post_folders ) : ?>
+            <p class="description"><?php esc_html_e( 'Rebuild is available only when "Post name folder" is disabled.', WPMF_TD ); ?></p>
+        <?php endif; ?>
+        <?php $last = get_option( 'wpmf_refresh_result' ); if ( $last ) : ?>
+            <p class="description"><?php
+                /* translators: 1: date and time, 2: filed media */
+                printf( esc_html__( 'Last rebuild: %1$s (%2$s media).', WPMF_TD ), esc_html( $last['time'] ), (int) $last['filed'] );
+            ?></p>
+        <?php endif; ?>
     </div>
     <?php
 }
@@ -676,12 +719,14 @@ function wpmf_get_protected_ids(): array {
     $roots = $wpdb->get_col(
         "SELECT tt.term_id FROM {$wpdb->term_taxonomy} tt JOIN {$wpdb->terms} t ON t.term_id = tt.term_id WHERE tt.taxonomy = 'wpmf-category' AND t.name LIKE '!%'"
     );
-    if ( empty( $roots ) ) return [];
     $protected = [];
     foreach ( $roots as $root_id ) {
         $protected = array_merge( $protected, wpmf_collect_protected_ids( (int) $root_id, 'wpmf-category' ) );
     }
-    return array_unique( array_map( 'intval', $protected ) );
+    // La cartella radice interna di WP Media Folder non va mai cancellata.
+    $wpmf_root = (int) get_option( 'wpmf_folder_root_id' );
+    if ( $wpmf_root ) $protected[] = $wpmf_root;
+    return array_values( array_unique( array_map( 'intval', $protected ) ) );
 }
 
 function wpmf_bulk_delete_terms( array $term_ids ): int {
@@ -781,6 +826,123 @@ function wpmf_delete_all_folders_except_protected(): int {
     $deleted = wpmf_bulk_delete_terms( $to_delete );
     if ( $deleted > 0 ) wpmf_custom_logger( "🗑️ Reset cartelle: eliminate {$deleted} cartelle (protette con ! mantenute)." );
     return $deleted;
+}
+
+// Ricostruisce da zero la struttura Anno/Mese. Solo con "Post name folder" disattivato.
+// Restano intatte le cartelle protette (!) e i file che contengono.
+// Lavora a blocchi per $budget secondi: se ritorna 'more' va richiamata, riprende da dove era.
+function wpmf_refresh_structure( int $budget = 15 ): array {
+    global $wpdb;
+    $settings = wpmf_auto_get_settings();
+    if ( ! taxonomy_exists( 'wpmf-category' ) || ! empty( $settings['post_name_folder'] ) ) return [];
+    if ( get_transient( 'wpmf_refresh_lock' ) ) return [ 'busy' => true ];
+    set_transient( 'wpmf_refresh_lock', 1, 2 * MINUTE_IN_SECONDS );
+    $start = time();
+    @set_time_limit( 120 );
+
+    // Le cartelle si cancellano solo al primo giro.
+    $state = get_option( 'wpmf_refresh_state' );
+    if ( ! $state ) {
+        $state = [ 'deleted' => wpmf_delete_all_folders_except_protected(), 'cursor' => 0, 'filed' => 0, 'skipped' => 0 ];
+        update_option( 'wpmf_refresh_state', $state, false );
+    }
+
+    $types = array_merge( [ 'post' ], array_diff( array_keys( (array) $settings['cpt_enabled'] ), [ 'post', 'page', 'attachment' ] ) );
+    $in    = "'" . implode( "','", array_map( 'esc_sql', $types ) ) . "'";
+
+    // Immagine in evidenza => contenuto che la usa (per i media senza genitore).
+    $featured = $wpdb->get_results(
+        "SELECT m.meta_value AS att_id, p.post_type, p.post_date
+           FROM {$wpdb->postmeta} m
+           JOIN {$wpdb->posts} p ON p.ID = m.post_id AND p.post_status = 'publish' AND p.post_type IN ({$in})
+          WHERE m.meta_key = '_thumbnail_id'
+          ORDER BY p.post_date ASC",
+        OBJECT_K // a parita' di immagine resta il contenuto piu' vecchio
+    );
+
+    $folders = [];
+    $filed   = (int) $state['filed'];
+    $skipped = (int) $state['skipped'];
+    $cursor  = (int) $state['cursor'];
+    do {
+        // Solo i media senza cartella: quelli nelle cartelle protette non si toccano.
+        $rows = $wpdb->get_results( $wpdb->prepare(
+            "SELECT a.ID, a.post_date, p.post_type AS parent_type, p.post_date AS parent_date
+               FROM {$wpdb->posts} a
+               LEFT JOIN {$wpdb->posts} p ON p.ID = a.post_parent AND p.post_status <> 'trash'
+              WHERE a.post_type = 'attachment' AND a.post_status <> 'trash' AND a.ID > %d
+                AND NOT EXISTS (
+                    SELECT 1 FROM {$wpdb->term_relationships} r
+                      JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = r.term_taxonomy_id
+                     WHERE r.object_id = a.ID AND tt.taxonomy = 'wpmf-category' )
+              ORDER BY a.ID LIMIT 5000",
+            $cursor
+        ) );
+
+        $groups = [];
+        foreach ( $rows as $row ) {
+            $cursor = (int) $row->ID;
+            if ( $row->parent_type && in_array( $row->parent_type, $types, true ) ) {
+                $type = $row->parent_type;
+                $date = $row->parent_date;
+            } elseif ( isset( $featured[ $row->ID ] ) ) {
+                $type = $featured[ $row->ID ]->post_type;
+                $date = $featured[ $row->ID ]->post_date;
+            } else {
+                $type = 'post';
+                $date = $row->post_date;
+            }
+            if ( (int) $date < 1970 ) $date = (int) $row->post_date < 1970 ? current_time( 'mysql' ) : $row->post_date;
+            $key = $type === 'post' ? substr( $date, 0, 7 ) : 'cpt:' . $type;
+            $groups[ $key ][] = $cursor;
+        }
+
+        foreach ( $groups as $key => $ids ) {
+            if ( ! isset( $folders[ $key ] ) ) {
+                $term_id = str_starts_with( $key, 'cpt:' )
+                    ? wpmf_build_cpt_folder( substr( $key, 4 ) )
+                    : wpmf_build_date_hierarchy( $key . '-15 12:00:00', '' );
+                $folders[ $key ] = [
+                    'term_id' => $term_id,
+                    'tt_id'   => (int) $wpdb->get_var( $wpdb->prepare(
+                        "SELECT term_taxonomy_id FROM {$wpdb->term_taxonomy} WHERE term_id = %d AND taxonomy = 'wpmf-category'",
+                        $term_id
+                    ) ),
+                ];
+            }
+            $tt_id = $folders[ $key ]['tt_id'];
+            if ( ! $tt_id ) {
+                $skipped += count( $ids );
+                continue;
+            }
+            $values = '(' . implode( ",{$tt_id}),(", $ids ) . ",{$tt_id})";
+            $filed += (int) $wpdb->query( "INSERT IGNORE INTO {$wpdb->term_relationships} (object_id, term_taxonomy_id) VALUES {$values}" );
+            foreach ( $ids as $id ) wp_cache_delete( $id, 'wpmf-category_relationships' );
+        }
+        $more = count( $rows ) === 5000;
+        update_option( 'wpmf_refresh_state', array_merge( $state, compact( 'cursor', 'filed', 'skipped' ) ), false );
+    } while ( $more && time() - $start < $budget );
+
+    if ( $more ) {
+        delete_transient( 'wpmf_refresh_lock' );
+        return [ 'more' => true, 'filed' => $filed ];
+    }
+
+    $wpdb->query(
+        "UPDATE {$wpdb->term_taxonomy} x
+            SET count = (SELECT COUNT(*) FROM {$wpdb->term_relationships} r WHERE r.term_taxonomy_id = x.term_taxonomy_id)
+          WHERE x.taxonomy = 'wpmf-category'"
+    );
+    clean_term_cache( $wpdb->get_col( "SELECT term_id FROM {$wpdb->term_taxonomy} WHERE taxonomy = 'wpmf-category'" ), 'wpmf-category' );
+    delete_option( 'wpmf-category_children' );
+    delete_option( 'wpmf_refresh_state' );
+    delete_transient( 'wpmf_refresh_lock' );
+
+    $deleted = (int) $state['deleted'];
+    $result  = [ 'time' => current_time( 'd-m-Y H:i' ), 'deleted' => $deleted, 'filed' => $filed, 'skipped' => $skipped ];
+    update_option( 'wpmf_refresh_result', $result, false );
+    wpmf_custom_logger( "🔄 Struttura ricostruita: {$deleted} cartelle rimosse, {$filed} media assegnati" . ( $skipped ? ", {$skipped} saltati" : '' ) . '.' );
+    return $result;
 }
 
 function wpmf_fix_root_duplicates(): array {

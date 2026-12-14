@@ -1,5 +1,12 @@
 # Changelog – MK WP Folder Mod
 
+## [0.4.12] – 2026-12-14
+### Added
+- Pulsante "Rebuild Year/Month structure" nel Folder Manager: cancella le cartelle non protette e riassegna tutti i media per Anno/Mese (mese del post, dell'immagine in evidenza o del caricamento; cartella del CPT per i CPT abilitati). Lavora a blocchi, riprende se interrotto. Disponibile solo con "Post name folder" disattivato
+
+### Fixed
+- La cartella radice di WP Media Folder non viene più cancellata da "Delete unprotected folders" e "Delete empty folders"
+
 ## [0.4.11] – 2026-12-14
 ### Fixed
 - Con "Post name folder" disattivato il post è collegato alla cartella del mese, che veniva rinominata col titolo del post al salvataggio successivo e spostata in `DeletedPosts` (con tutti i file) quando il post veniva cestinato. Rinomina, cestino e ripristino ora agiscono solo con l'opzione attiva
