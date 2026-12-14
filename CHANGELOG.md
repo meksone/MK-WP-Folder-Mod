@@ -1,5 +1,10 @@
 # Changelog – MK WP Folder Mod
 
+## [0.4.11] – 2026-12-14
+### Fixed
+- Con "Post name folder" disattivato il post è collegato alla cartella del mese, che veniva rinominata col titolo del post al salvataggio successivo e spostata in `DeletedPosts` (con tutti i file) quando il post veniva cestinato. Rinomina, cestino e ripristino ora agiscono solo con l'opzione attiva
+- La cancellazione delle cartelle dal Folder Manager rimuove anche il meta `_wpmf_automated_folder_id` dai post collegati
+
 ## [0.4.9] – 2026-06-18
 ### Added
 - `wpmf_count_orphaned_media()`: counts attachments with no `wpmf-category` term and no `post_parent`
